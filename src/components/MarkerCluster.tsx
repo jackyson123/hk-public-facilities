@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet.markercluster";
@@ -45,6 +45,11 @@ export default function MarkerCluster({
   lang,
 }: MarkerClusterProps) {
   const map = useMap();
+  // The parent passes a fresh onSelect on every render. Holding it in a ref keeps
+  // the (3,000+) markers from being rebuilt on every unrelated state change.
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+  const markersRef = useRef<Map<string, L.Marker>>(new Map());
 
   useEffect(() => {
     const icons: Record<string, L.DivIcon> = {};
@@ -60,42 +65,58 @@ export default function MarkerCluster({
       disableClusteringAtZoom: 17,
     });
 
+    const byId = new Map<string, L.Marker>();
+
     facilities.forEach((f) => {
       const open = isFacilityOpen(f);
       const marker = L.marker([f.lat, f.lng], {
         icon: icons[f.type] || icons.toilet,
-        opacity: selectedId && selectedId !== f.id ? 0.5 : 1,
       });
 
       const name = lang === "zh" ? f.nameZh : f.nameEn;
       const addr = lang === "zh" ? f.addressZh : f.addressEn;
+      const tags = (lang === "zh" ? f.tagsZh : f.tagsEn || f.tagsZh) || [];
       let openHtml = "";
       if (open != null) {
         openHtml = open
           ? `<div style="color:#16a34a;font-size:12px;font-weight:600">● ${lang === "zh" ? "現正開放" : "Open now"}</div>`
           : `<div style="color:#ef4444;font-size:12px;font-weight:600">● ${lang === "zh" ? "已關閉" : "Closed"}</div>`;
       }
+      const tagsHtml = tags.length
+        ? `<div style="color:#0891b2;font-size:11px;margin-top:2px">${tags.join(" · ")}</div>`
+        : "";
 
       marker.bindPopup(`
         <div style="min-width:180px;font-size:13px">
           <div style="font-weight:600;font-size:14px;margin-bottom:4px">${name}</div>
           <div style="color:#666;font-size:12px;margin-bottom:4px">${addr}</div>
+          ${tagsHtml}
           ${openHtml}
           ${f.openHours ? `<div style="color:#888;font-size:11px">🕐 ${lang === "zh" ? f.openHours : f.openHoursEn || f.openHours}</div>` : ""}
           ${f.accessible ? `<div style="color:#2563eb;font-size:11px;margin-top:2px">♿ ${lang === "zh" ? "暢通易達" : "Accessible"}</div>` : ""}
         </div>
       `);
 
-      marker.on("click", () => onSelect(f.id));
+      marker.on("click", () => onSelectRef.current(f.id));
+      byId.set(f.id, marker);
       cluster.addLayer(marker);
     });
 
     map.addLayer(cluster);
+    markersRef.current = byId;
 
     return () => {
       map.removeLayer(cluster);
+      markersRef.current = new Map();
     };
-  }, [map, facilities, selectedId, onSelect, lang]);
+  }, [map, facilities, lang]);
+
+  // Dim the other pins without rebuilding the cluster.
+  useEffect(() => {
+    markersRef.current.forEach((marker, id) => {
+      marker.setOpacity(selectedId && selectedId !== id ? 0.5 : 1);
+    });
+  }, [selectedId, facilities, lang]);
 
   return null;
 }

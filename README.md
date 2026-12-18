@@ -2,6 +2,23 @@
 
 一站式查看香港公廁、飲水機、郵筒、智郵站、智郵寄、郵政局、EV、Wi-Fi、診所及行山涼亭。
 
+## v1.5 新功能：全港飲水機（844 個位置／1,546 部）+ 公廁中文名 💧🚻
+
+- **飲水機由 5 部擴至 844 個位置**，四個政府開放數據來源合併去重：
+
+  | 來源 | 檔案 | 位置 | 部數 |
+  |------|------|------|------|
+  | 康文署 LCSD | `lcsd_wd_en.csv` / `lcsd_wd_tc.csv` | 782 | 1,451 |
+  | 食環署 FEHD | `waterdispenser.csv`（英／繁中） | 56 | 82 |
+  | 水務署 WSD | `water_dispensers_in_wsd_venues`（英／繁中） | 2 | 3 |
+  | 環保署 EPD | `EPD_Water_Dispenser_Eng.csv` | 4 | 10 |
+
+- **同一位置多部飲水機會合成一個 pin**，詳情卡以雙語標籤顯示部數、飲水機類別（噴射式／非噴射式／盛水式等）、水溫（冷水／熱水／環境溫度）同室內外，唔會同一地點爆多粒 pin
+- **飲水機資料中英齊全**：名稱、地址、開放時間、位置同備註都有中英版本；中英兩份官方檔案按行配對，名稱唔會錯配
+- **飲水機來源容錯**：LCSD（UTF-16LE、整行再包一層引號、欄位內有換行）、FEHD／WSD（UTF-8 BOM）、EPD（引號內換行）四種格式全部正確解析；每個來源獨立 `.catch()`，一個來源失敗只令該來源變空
+- **公廁全中文**：同時讀取食環署 `fehd_map_c.xml` 同 `fehd_map_e.xml`，以 `mapID` 對應，中文模式顯示中文公廁名／地址／開放時間／暫停服務備註，切英文模式照舊顯示英文
+- 全部經 `/api/facilities` 提供，上游快取 1 日（`revalidate: 86400`）
+
 ## v1.4 新功能：香港郵政三類設施 📦
 
 - **智郵站（iPostal Station）**：香港郵政開放數據 `ipostal-station.json`，全港 **168 個** 自助取件站（2026-12-14 更新）
@@ -31,8 +48,11 @@
 ### 真實數據（多來源）
 | 類型 | 來源 | API |
 |------|------|-----|
-| 公廁 | 食環署 FEHD XML | `/api/facilities` |
-| 飲水機 | 環保署 EPD CSV | `/api/facilities` |
+| 公廁 | 食環署 FEHD XML（英＋繁中） | `/api/facilities` |
+| 飲水機（康文署） | LCSD `lcsd_wd_en.csv` / `lcsd_wd_tc.csv` | `/api/facilities` |
+| 飲水機（食環署） | FEHD `waterdispenser.csv`（英／繁中） | `/api/facilities` |
+| 飲水機（水務署） | WSD `water_dispensers_in_wsd_venues`（英／繁中） | `/api/facilities` |
+| 飲水機（環保署） | EPD `EPD_Water_Dispenser_Eng.csv` | `/api/facilities` |
 | 郵筒 | 香港郵政開放數據 `street-box.json` | `/api/facilities` |
 | 智郵站 | 香港郵政 `ipostal-station.json` | `/api/facilities` |
 | 智郵寄 | 香港郵政 `ipostal-kiosk.json` | `/api/facilities` |
@@ -58,7 +78,7 @@
 
 ## 版本
 
-目前 **v1.4.0**。完整更新紀錄見 [CHANGELOG.md](./CHANGELOG.md)。
+目前 **v1.5.0**。完整更新紀錄見 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 快速開始
 
@@ -73,8 +93,11 @@ Push → Vercel Import。無需額外環境變數。
 
 ## 數據來源聲明
 
-- FEHD public toilets XML  
-- EPD water dispensers CSV  
+- FEHD public toilets XML (`fehd_map_e.xml` + `fehd_map_c.xml`)  
+- LCSD water dispensers CSV (`lcsd_wd_en.csv` / `lcsd_wd_tc.csv`)  
+- FEHD water dispensers CSV (`waterdispenser.csv`, English / Traditional Chinese)  
+- WSD water dispensers CSV (`water_dispensers_in_wsd_venues`, English / Traditional Chinese)  
+- EPD water dispensers CSV (`EPD_Water_Dispenser_Eng.csv`)  
 - HKO Open Data API (`rhrread`, `warnsum`, `flw`)  
 - Hongkong Post street posting box open data (`street-box.json`)  
 - Hongkong Post iPostal Station open data (`ipostal-station.json`)  

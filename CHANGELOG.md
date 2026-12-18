@@ -8,6 +8,27 @@
 
 ---
 
+## [1.5.0] — 2026-12-18
+
+### 新增
+- **全港飲水機開放數據由 5 部擴至 844 個位置／1,546 部**，四個政府來源合併去重
+  - 康文署 LCSD 場地飲水機：`lcsd_wd_en.csv` / `lcsd_wd_tc.csv`，782 個位置（1,451 部）
+  - 食環署 FEHD 場地飲水機：`waterdispenser.csv`（英／繁中），56 個位置（82 部）
+  - 水務署 WSD 場地飲水機：`water_dispensers_in_wsd_venues`（英／繁中），2 個位置（3 部）
+  - 環保署 EPD 飲水機：保留原有 `EPD_Water_Dispenser_Eng.csv`，4 個位置（10 部）
+- **同座標合併**：同一位置多部飲水機合成一個 pin，詳情卡以雙語標籤顯示部數、飲水機類別、水溫（冷／熱／環境）同室內外
+- **飲水機雙語齊全**：`nameZh`/`nameEn`、`addressZh`/`addressEn`、`openHours`/`openHoursEn`、`remarks`/`remarksEn`；LCSD／FEHD／WSD 中英兩份檔案按行配對，唔會中英錯配
+- **CSV 編碼同格式容錯**：LCSD 係 UTF-16LE + 「CSV 包 CSV」雙層引號（連引號內換行），FEHD／WSD 係 UTF-8 BOM，EPD 有引號內換行；四種都正確解析
+- **FEHD 公廁全中文名**：同時抓 `fehd_map_c.xml` 同 `fehd_map_e.xml`，以 `mapID` 對應，中文模式顯示中文公廁名／地址／開放時間／備註，英文模式照舊顯示英文
+- 飲水機服務時間例外（定期保養日、每週大清潔日、營期外、只於租用時段開放等）壓縮成可讀短句，中英各自顯示
+- README／CHANGELOG／介面版本號升為 `v1.5.0`
+
+### 改進
+- 地圖標記改用 ref 保存 `onSelect`，篩選／語言以外嘅 state 變動唔再重建 3,000+ 個標記；選中暗淡改為 `setOpacity`
+- 每個上游 fetcher 獨立 `.catch()` 容錯、`revalidate: 86400`（一日），單一來源失敗只令該來源變空
+
+---
+
 ## [1.4.0] — 2026-12-18
 
 ### 新增

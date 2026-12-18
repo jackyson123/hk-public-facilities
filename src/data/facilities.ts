@@ -36,6 +36,9 @@ export interface Facility {
   busyHoursEn?: string;
   remarks?: string;
   remarksEn?: string;
+  /** Small attribute chips shown in the detail card (water dispensers: units, type, temperature, indoor/outdoor) */
+  tagsZh?: string[];
+  tagsEn?: string[];
   /** Open-data reference code (iPostal Station / iPostal Kiosk / Post Office) */
   code?: string;
   accessible?: boolean;

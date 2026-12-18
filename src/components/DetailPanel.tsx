@@ -110,6 +110,25 @@ export default function DetailPanel({
         </div>
 
 
+        {(() => {
+          const tags = lang === "zh" ? f.tagsZh : f.tagsEn || f.tagsZh;
+          if (!tags || tags.length === 0) return null;
+          return (
+            <div className="flex flex-wrap gap-1.5 mb-3">
+              {tags.map((t) => (
+                <span
+                  key={t}
+                  className={`px-2 py-1 rounded-lg text-xs font-medium ${
+                    dark ? "bg-cyan-500/15 text-cyan-300" : "bg-cyan-50 text-cyan-700"
+                  }`}
+                >
+                  {t}
+                </span>
+              ))}
+            </div>
+          );
+        })()}
+
         {collection && (
           <div className={`mb-3 rounded-xl px-3 py-2 text-sm font-medium ${collection.minutesLeft <= 60 ? "bg-red-500/15 text-red-500" : "bg-green-500/15 text-green-600"}`}>
             📮 {lang === "zh" ? collection.labelZh : collection.labelEn}
