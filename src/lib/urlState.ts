@@ -14,7 +14,7 @@ export type UrlState = {
   lng?: number;
 };
 
-const ALL: FacilityType[] = ["toilet", "water", "ev", "wifi", "clinic", "shelter"];
+const ALL: FacilityType[] = ["toilet", "water", "ev", "wifi", "clinic", "shelter", "postbox"];
 
 export function parseUrlState(params: URLSearchParams): Partial<UrlState> {
   const state: Partial<UrlState> = {};

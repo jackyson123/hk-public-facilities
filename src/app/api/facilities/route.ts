@@ -19,6 +19,10 @@ type Fac = {
   accessible?: boolean;
   source?: string;
   chargerTypes?: string[];
+  boxNo?: string;
+  weekdayCollectionTime?: string;
+  saturdayCollectionTime?: string;
+  regionZh?: string;
 };
 
 function parseCoord(s: string): { lat: number; lng: number } | null {
@@ -195,11 +199,48 @@ async function fetchEpdWater(): Promise<Fac[]> {
   return out;
 }
 
+
+async function fetchHkPostBoxes(): Promise<{ boxes: Fac[]; lastUpdateDate: string | null }> {
+  const res = await fetch("https://www.hongkongpost.hk/opendata/street-box.json", {
+    next: { revalidate: 86400 },
+    headers: { "User-Agent": "HK-Public-Facilities/1.3" },
+  });
+  if (!res.ok) return { boxes: [], lastUpdateDate: null };
+  const json = await res.json();
+  const rows: Record<string, string>[] = Array.isArray(json?.data) ? json.data : [];
+  const boxes: Fac[] = [];
+  rows.forEach((r, i) => {
+    const c = parseCoord(`${r.latitude},${r.longitude}`);
+    if (!c) return;
+    boxes.push({
+      id: `hkpost-${r.boxNo || i}-${c.lat.toFixed(5)}-${c.lng.toFixed(5)}`,
+      type: "postbox",
+      nameZh: `郵筒 ${r.boxNo || ""}`.trim(),
+      nameEn: `Post Box ${r.boxNo || ""}`.trim(),
+      addressZh: r.locationTC || "",
+      addressEn: r.locationEN || "",
+      lat: c.lat,
+      lng: c.lng,
+      districtZh: r.districtTC || "香港",
+      districtEn: r.districtEN || "Hong Kong",
+      openHours: `平日最後收信 ${r.weekdayCollectionTime || "—"}${r.saturdayCollectionTime ? ` · 星期六 ${r.saturdayCollectionTime}` : " · 星期六無收信"}`,
+      remarks: "星期日及公眾假期收信安排以郵筒標示為準",
+      source: "Hongkong Post",
+      boxNo: r.boxNo,
+      weekdayCollectionTime: r.weekdayCollectionTime,
+      saturdayCollectionTime: r.saturdayCollectionTime || undefined,
+      regionZh: r.regionTC,
+    });
+  });
+  return { boxes, lastUpdateDate: json?.lastUpdateDate || null };
+}
+
 export async function GET() {
   try {
-    const [toilets, water] = await Promise.all([
+    const [toilets, water, post] = await Promise.all([
       fetchFehdToilets().catch(() => [] as Fac[]),
       fetchEpdWater().catch(() => [] as Fac[]),
+      fetchHkPostBoxes().catch(() => ({ boxes: [] as Fac[], lastUpdateDate: null })),
     ]);
 
     return NextResponse.json({
@@ -207,11 +248,14 @@ export async function GET() {
       counts: {
         toilet: toilets.length,
         water: water.length,
+        postbox: post.boxes.length,
       },
-      facilities: [...toilets, ...water],
+      facilities: [...toilets, ...water, ...post.boxes],
+      postboxLastUpdateDate: post.lastUpdateDate,
       sources: {
         toilet: toilets.length ? "FEHD" : null,
         water: water.length ? "EPD" : null,
+        postbox: post.boxes.length ? "Hongkong Post" : null,
       },
     });
   } catch (e) {

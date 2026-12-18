@@ -16,6 +16,7 @@ import {
 import FacilityList from "@/components/FacilityList";
 import DetailPanel from "@/components/DetailPanel";
 import { getFavorites, toggleFavorite } from "@/lib/favorites";
+import { getDetective, checkIn, resetDetective, BADGES, dailyMissionDistrict, DetectiveState } from "@/lib/postboxDetective";
 import { parseUrlState, buildUrlQuery } from "@/lib/urlState";
 import { APP_VERSION } from "@/lib/version";
 import {
@@ -47,7 +48,7 @@ const Map = dynamic(() => import("@/components/Map"), {
   ),
 });
 
-const ALL_TYPES: FacilityType[] = ["toilet", "water", "ev", "wifi", "clinic", "shelter"];
+const ALL_TYPES: FacilityType[] = ["toilet", "water", "ev", "wifi", "clinic", "shelter", "postbox"];
 
 export default function HomePage() {
   const router = useRouter();
@@ -77,6 +78,9 @@ export default function HomePage() {
   const [dataStatus, setDataStatus] = useState<"loading" | "live" | "sample">("loading");
   const [toiletCount, setToiletCount] = useState(0);
   const [waterCount, setWaterCount] = useState(0);
+  const [postboxCount, setPostboxCount] = useState(0);
+  const [postboxUpdated, setPostboxUpdated] = useState<string | null>(null);
+  const [detective, setDetective] = useState<DetectiveState | null>(null);
   const [weatherTip, setWeatherTip] = useState<string | null>(null);
   const [weatherTemp, setWeatherTemp] = useState<number | null>(null);
   const [raining, setRaining] = useState(false);
@@ -100,6 +104,8 @@ export default function HomePage() {
         setFacilities([...live, ...others]);
         setToiletCount(data.counts?.toilet || 0);
         setWaterCount(data.counts?.water || 0);
+        setPostboxCount(data.counts?.postbox || 0);
+        setPostboxUpdated(data.postboxLastUpdateDate || null);
         setDataStatus(live.length ? "live" : "sample");
       } catch {
         if (!cancelled) {
@@ -152,6 +158,7 @@ export default function HomePage() {
       setFlyLng(s.lng);
     }
     setFavorites(getFavorites());
+    setDetective(getDetective());
     if (s.dark == null) {
       setDark(window.matchMedia("(prefers-color-scheme: dark)").matches);
     }
@@ -305,8 +312,8 @@ export default function HomePage() {
                 <>
                   <Database className="h-3 w-3 text-green-500" />
                   {lang === "zh"
-                    ? `公廁 ${toiletCount} · 飲水機 ${waterCount} · 實時`
-                    : `Toilets ${toiletCount} · Water ${waterCount} · live`}
+                    ? `公廁 ${toiletCount} · 飲水機 ${waterCount} · 郵筒 ${postboxCount}`
+                    : `Toilets ${toiletCount} · Water ${waterCount} · Post boxes ${postboxCount}`}
                 </>
               )}
               {dataStatus === "sample" && (
@@ -380,6 +387,37 @@ export default function HomePage() {
           <button onClick={() => setWeatherTip(null)} className="shrink-0 opacity-60 hover:opacity-100">
             <X className="h-3.5 w-3.5" />
           </button>
+        </div>
+      )}
+
+
+      {activeTypes.has("postbox") && detective && (
+        <div className={`shrink-0 px-3 py-2 border-b text-xs ${dark ? "bg-green-950/40 border-green-900 text-green-200" : "bg-green-50 border-green-100 text-green-900"}`}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-bold">📮 {lang === "zh" ? "香港郵筒偵探王" : "HK Postbox Detective"}</span>
+            <span>{lang === "zh" ? `已打卡 ${detective.visited.length}/${postboxCount || "—"}` : `Checked in ${detective.visited.length}/${postboxCount || "—"}`}</span>
+            <span>⭐ {detective.points}</span>
+            <span>🔥 {detective.streak} {lang === "zh" ? "日連勝" : "day streak"}</span>
+            <span>{BADGES.filter((b) => detective.visited.length >= b.need).map((b) => b.emoji).join(" ") || "✉️"}</span>
+            <span className="opacity-80">
+              {lang === "zh"
+                ? `今日任務：去${dailyMissionDistrict(DISTRICTS.map((d) => d.zh))}打卡一個郵筒`
+                : `Daily mission: check in a post box in ${dailyMissionDistrict(DISTRICTS.map((d) => d.en))}`}
+            </span>
+            {detective.visited.length > 0 && (
+              <button
+                className="underline opacity-70"
+                onClick={() => { if (confirm(lang === "zh" ? "重設偵探進度？" : "Reset detective progress?")) setDetective(resetDetective()); }}
+              >
+                {lang === "zh" ? "重設" : "Reset"}
+              </button>
+            )}
+          </div>
+          <p className="opacity-70 mt-0.5">
+            {lang === "zh"
+              ? `郵筒資料：香港郵政開放數據${postboxUpdated ? `（${postboxUpdated.slice(0, 10)} 更新）` : ""}，收信倒數未計公眾假期，以郵筒標示為準。撳郵筒詳情打卡收集。`
+              : `Post box data: Hongkong Post open data${postboxUpdated ? ` (updated ${postboxUpdated.slice(0, 10)})` : ""}; countdown excludes public holidays.`}
+          </p>
         </div>
       )}
 
@@ -495,12 +533,12 @@ export default function HomePage() {
             onToggleFav={onToggleFav}
             lang={lang}
             dark={dark}
-            satellite={satellite}
           />
         </aside>
 
         <div className={`flex-1 relative ${mobileView === "list" ? "hidden md:block" : "block"}`}>
           <Map
+                satellite={satellite}
             facilities={filtered}
             userLat={userLat}
             userLng={userLng}
@@ -527,6 +565,8 @@ export default function HomePage() {
               userLat={userLat}
               userLng={userLng}
               isFav={favorites.includes(selected.id)}
+              visited={detective?.visited.includes(selected.id) || false}
+              onCheckIn={() => setDetective(checkIn(selected.id, selected.districtZh).state)}
               onClose={() => setSelectedId(null)}
               onToggleFav={() => onToggleFav(selected.id)}
               lang={lang}
@@ -592,6 +632,10 @@ export default function HomePage() {
         {" · "}
         <a href="https://www.epd.gov.hk" target="_blank" rel="noopener noreferrer" className="underline">
           EPD
+        </a>
+        {" · "}
+        <a href="https://www.hongkongpost.hk" target="_blank" rel="noopener noreferrer" className="underline">
+          Hongkong Post
         </a>
       </footer>
     </div>

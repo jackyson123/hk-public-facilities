@@ -1,6 +1,13 @@
 # 香港公共設施地圖 | HK Public Facilities Map
 
-一站式查看香港公廁、飲水機、EV、Wi-Fi、診所及行山涼亭。
+一站式查看香港公廁、飲水機、郵筒、EV、Wi-Fi、診所及行山涼亭。
+
+## v1.3 新功能：香港郵筒偵探王 📮
+
+- **真實郵筒數據**：香港郵政開放數據 `street-box.json`（經 `/api/facilities`，全港 1,158 個郵筒，2026-12-14 更新；伺服器快取 1 日）
+- **最後收信倒數**：平日／星期六收信時間計出下一次收信同剩餘時間（未計公眾假期，以郵筒標示為準）
+- **偵探打卡收集**：撳郵筒詳情打卡 +100 分、地區首打 +20、連勝、6 個徽章、每日任務地區，進度永久儲 localStorage 連重設
+- 郵筒同其他設施一樣可搜尋、篩選、定位最近、收藏、步行路線、分享 URL（`?types=postbox`）
 
 ## v1.2 新功能
 
@@ -9,6 +16,7 @@
 |------|------|-----|
 | 公廁 | 食環署 FEHD XML | `/api/facilities` |
 | 飲水機 | 環保署 EPD CSV | `/api/facilities` |
+| 郵筒 | 香港郵政開放數據 | `/api/facilities` |
 | 其他 | 示範數據（可擴） | — |
 
 ### 天氣提示（天文台 HKO）
@@ -30,7 +38,7 @@
 
 ## 版本
 
-目前 **v1.2.1**。完整更新紀錄見 [CHANGELOG.md](./CHANGELOG.md)。
+目前 **v1.3.0**。完整更新紀錄見 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 快速開始
 
@@ -48,6 +56,7 @@ Push → Vercel Import。無需額外環境變數。
 - FEHD public toilets XML  
 - EPD water dispensers CSV  
 - HKO Open Data API (`rhrread`, `warnsum`, `flw`)  
+- Hongkong Post street posting box open data (`street-box.json`)  
 - Map tiles: OSM / CARTO / Esri World Imagery  
 
 請遵守各部門開放數據條款並註明來源。

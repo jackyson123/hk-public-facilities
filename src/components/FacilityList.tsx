@@ -7,6 +7,8 @@ import {
   getDistanceMeters,
   formatDistance,
   isOpenNow,
+  nextCollection,
+  formatCountdown,
 } from "@/data/facilities";
 import { MapPin, Navigation, Heart, Accessibility } from "lucide-react";
 
@@ -62,7 +64,8 @@ export default function FacilityList({
         const meta = FACILITY_META[f.type as FacilityType];
         const isSelected = selectedId === f.id;
         const isFav = favorites.includes(f.id);
-        const open = isOpenNow(f.openSchedule);
+        const open = f.type === "postbox" ? null : isOpenNow(f.openSchedule);
+        const collection = f.type === "postbox" ? nextCollection(f) : null;
         return (
           <li
             key={f.id}
@@ -101,6 +104,11 @@ export default function FacilityList({
                   {open != null && (
                     <span className={open ? "text-green-500" : "text-red-400"}>
                       {open ? (lang === "zh" ? "開放" : "Open") : (lang === "zh" ? "關閉" : "Closed")}
+                    </span>
+                  )}
+                  {collection && (
+                    <span className={collection.minutesLeft <= 60 ? "text-red-500 font-medium" : "text-green-600 font-medium"}>
+                      📮 {formatCountdown(collection.minutesLeft, lang)}
                     </span>
                   )}
                   {f.accessible && (

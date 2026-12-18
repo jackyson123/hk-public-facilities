@@ -4,6 +4,8 @@ import {
   Facility,
   FACILITY_META,
   isOpenNow,
+  nextCollection,
+  formatCountdown,
   formatDistance,
   getDistanceMeters,
 } from "@/data/facilities";
@@ -24,6 +26,8 @@ interface DetailPanelProps {
   userLat: number | null;
   userLng: number | null;
   isFav: boolean;
+  visited?: boolean;
+  onCheckIn?: () => void;
   onClose: () => void;
   onToggleFav: () => void;
   lang: "zh" | "en";
@@ -35,13 +39,16 @@ export default function DetailPanel({
   userLat,
   userLng,
   isFav,
+  visited,
+  onCheckIn,
   onClose,
   onToggleFav,
   lang,
   dark,
 }: DetailPanelProps) {
   const meta = FACILITY_META[f.type];
-  const open = isOpenNow(f.openSchedule);
+  const open = f.type === "postbox" ? null : isOpenNow(f.openSchedule);
+  const collection = f.type === "postbox" ? nextCollection(f) : null;
   const dist =
     userLat != null && userLng != null
       ? getDistanceMeters(userLat, userLng, f.lat, f.lng)
@@ -102,6 +109,25 @@ export default function DetailPanel({
           )}
         </div>
 
+
+        {collection && (
+          <div className={`mb-3 rounded-xl px-3 py-2 text-sm font-medium ${collection.minutesLeft <= 60 ? "bg-red-500/15 text-red-500" : "bg-green-500/15 text-green-600"}`}>
+            📮 {lang === "zh" ? collection.labelZh : collection.labelEn}
+            <span className="ml-2 font-bold">{formatCountdown(collection.minutesLeft, lang)}</span>
+            {f.boxNo && <span className="ml-2 opacity-70">#{f.boxNo}</span>}
+          </div>
+        )}
+        {f.type === "postbox" && onCheckIn && (
+          <button
+            onClick={onCheckIn}
+            disabled={visited}
+            className={`w-full mb-3 py-2.5 rounded-xl text-sm font-bold ${visited ? "bg-gray-500/15 text-gray-500" : "bg-green-600 text-white hover:bg-green-700"}`}
+          >
+            {visited
+              ? (lang === "zh" ? "✅ 已打卡收集" : "✅ Checked in")
+              : (lang === "zh" ? "🔍 偵探打卡 +100 分" : "🔍 Detective check-in +100")}
+          </button>
+        )}
         {f.openHours && (
           <p className={`text-xs mb-2 ${dark ? "text-gray-400" : "text-gray-500"}`}>
             🕐 {f.openHours}

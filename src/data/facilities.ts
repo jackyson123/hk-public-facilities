@@ -1,6 +1,6 @@
 // Expanded facility data + helpers for HK Public Facilities Map
 
-export type FacilityType = "toilet" | "water" | "ev" | "wifi" | "clinic" | "shelter";
+export type FacilityType = "toilet" | "water" | "ev" | "wifi" | "clinic" | "shelter" | "postbox";
 
 export interface Facility {
   id: string;
@@ -22,6 +22,11 @@ export interface Facility {
   /** For EV: charger types */
   chargerTypes?: string[];
   source?: string;
+  /** Postbox: Hongkong Post box number + last collection times */
+  boxNo?: string;
+  weekdayCollectionTime?: string;
+  saturdayCollectionTime?: string;
+  regionZh?: string;
 }
 
 export const FACILITY_META: Record<
@@ -34,6 +39,7 @@ export const FACILITY_META: Record<
   wifi: { labelZh: "Wi-Fi", labelEn: "Wi-Fi Hotspot", color: "#a855f7", emoji: "📶" },
   clinic: { labelZh: "診所", labelEn: "Clinic", color: "#ef4444", emoji: "🏥" },
   shelter: { labelZh: "避雨亭", labelEn: "Shelter", color: "#f59e0b", emoji: "🏕️" },
+  postbox: { labelZh: "郵筒", labelEn: "Post Box", color: "#16a34a", emoji: "📮" },
 };
 
 export const DISTRICTS = [
@@ -292,4 +298,53 @@ export function formatDistance(meters: number | null, lang: "zh" | "en"): string
   if (meters == null) return "";
   if (meters < 1000) return lang === "zh" ? `${Math.round(meters)} 米` : `${Math.round(meters)} m`;
   return lang === "zh" ? `${(meters / 1000).toFixed(1)} 公里` : `${(meters / 1000).toFixed(1)} km`;
+}
+
+
+/** Next last-collection countdown for a postbox, in Hong Kong time.
+ * Weekday = Mon-Fri. Saturday uses saturdayCollectionTime when present;
+ * Sunday / no Saturday collection rolls to next weekday. Public holidays
+ * are not in the open data, so this is labelled as an estimate in the UI. */
+export function nextCollection(
+  f: Pick<Facility, "weekdayCollectionTime" | "saturdayCollectionTime">,
+  now: Date = new Date()
+): { at: Date; labelZh: string; labelEn: string; minutesLeft: number } | null {
+  const parse = (s?: string) => {
+    const m = s?.match(/^(\d{1,2}):(\d{2})$/);
+    return m ? parseInt(m[1]) * 60 + parseInt(m[2]) : null;
+  };
+  const weekday = parse(f.weekdayCollectionTime);
+  if (weekday == null) return null;
+  const saturday = parse(f.saturdayCollectionTime);
+  // Hong Kong wall-clock parts
+  const hk = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Hong_Kong" }));
+  const nowMins = hk.getHours() * 60 + hk.getMinutes();
+  for (let add = 0; add < 8; add++) {
+    const day = (hk.getDay() + add) % 7;
+    const mins = day === 0 ? null : day === 6 ? saturday : weekday;
+    if (mins == null) continue;
+    if (add === 0 && mins <= nowMins) continue;
+    const at = new Date(hk);
+    at.setDate(hk.getDate() + add);
+    at.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+    const time = `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+    const dayZh = add === 0 ? "今日" : add === 1 ? "聽日" : ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"][day];
+    const dayEn = add === 0 ? "today" : add === 1 ? "tomorrow" : ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day];
+    return {
+      at,
+      labelZh: `${dayZh} ${time} 最後收信`,
+      labelEn: `Last collection ${dayEn} ${time}`,
+      minutesLeft: add * 1440 + mins - nowMins,
+    };
+  }
+  return null;
+}
+
+export function formatCountdown(minutesLeft: number, lang: "zh" | "en"): string {
+  if (minutesLeft < 60) return lang === "zh" ? `仲有 ${minutesLeft} 分鐘` : `${minutesLeft} min left`;
+  const h = Math.floor(minutesLeft / 60);
+  const m = minutesLeft % 60;
+  if (h < 24) return lang === "zh" ? `仲有 ${h} 小時${m ? ` ${m} 分` : ""}` : `${h}h ${m}m left`;
+  const d = Math.floor(h / 24);
+  return lang === "zh" ? `仲有 ${d} 日 ${h % 24} 小時` : `${d}d ${h % 24}h left`;
 }
