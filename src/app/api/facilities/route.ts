@@ -114,25 +114,54 @@ async function fetchFehdToilets(): Promise<Fac[]> {
   return out;
 }
 
+// Proper CSV parser: quoted fields may contain commas and newlines.
+// The EPD header itself spans several physical lines inside quotes, so
+// splitting the file on "\n" first misaligns every column (water count 0).
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cur = "";
+  let inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else inQ = false;
+      } else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ",") {
+      row.push(cur.trim());
+      cur = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cur.trim());
+      cur = "";
+      if (row.some((c) => c)) rows.push(row);
+      row = [];
+    } else cur += ch;
+  }
+  row.push(cur.trim());
+  if (row.some((c) => c)) rows.push(row);
+  return rows;
+}
+
 async function fetchEpdWater(): Promise<Fac[]> {
   const res = await fetch("https://www.epd.gov.hk/datagovhk/EPD_Water_Dispenser_Eng.csv", {
     next: { revalidate: 3600 },
-    headers: { "User-Agent": "HK-Public-Facilities/1.2" },
+    headers: { "User-Agent": "HK-Public-Facilities/1.3" },
   });
   if (!res.ok) return [];
   const text = await res.text();
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) return [];
-  // CSV may have multiline header - find header with Latitude
-  let headerIdx = 0;
-  for (let i = 0; i < Math.min(5, lines.length); i++) {
-    if (lines[i].toLowerCase().includes("latitude")) {
-      headerIdx = i;
-      break;
-    }
-  }
-  const header = lines[headerIdx];
-  const cols = header.split(",").map((c) => c.replace(/^"|"$/g, "").trim().toLowerCase());
+  const rows = parseCsv(text);
+  if (rows.length < 2) return [];
+  const headerIdx = rows.findIndex((r) =>
+    r.some((c) => c.toLowerCase().includes("latitude")),
+  );
+  if (headerIdx < 0) return [];
+  const cols = rows[headerIdx].map((c) => c.replace(/\s+/g, " ").trim().toLowerCase());
   const idx = (names: string[]) => {
     for (const n of names) {
       const i = cols.findIndex((c) => c.includes(n));
@@ -151,19 +180,8 @@ async function fetchEpdWater(): Promise<Fac[]> {
   const iTo = idx(["service hours (to)", "to"]);
   const iType = idx(["type of water"]);
   const out: Fac[] = [];
-  for (let i = headerIdx + 1; i < lines.length; i++) {
-    // simple CSV split (handles quoted fields roughly)
-    const row: string[] = [];
-    let cur = "";
-    let inQ = false;
-    for (const ch of lines[i]) {
-      if (ch === '"') inQ = !inQ;
-      else if (ch === "," && !inQ) {
-        row.push(cur.trim());
-        cur = "";
-      } else cur += ch;
-    }
-    row.push(cur.trim());
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const row = rows[i];
     if (row.length < 5) continue;
     const latRaw = iLat >= 0 ? row[iLat] : "";
     const lngRaw = iLng >= 0 ? row[iLng] : "";
