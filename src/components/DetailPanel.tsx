@@ -3,7 +3,7 @@
 import {
   Facility,
   FACILITY_META,
-  isOpenNow,
+  isFacilityOpen,
   nextCollection,
   formatCountdown,
   formatDistance,
@@ -47,7 +47,7 @@ export default function DetailPanel({
   dark,
 }: DetailPanelProps) {
   const meta = FACILITY_META[f.type];
-  const open = f.type === "postbox" ? null : isOpenNow(f.openSchedule);
+  const open = f.type === "postbox" ? null : isFacilityOpen(f);
   const collection = f.type === "postbox" ? nextCollection(f) : null;
   const dist =
     userLat != null && userLng != null
@@ -130,11 +130,18 @@ export default function DetailPanel({
         )}
         {f.openHours && (
           <p className={`text-xs mb-2 ${dark ? "text-gray-400" : "text-gray-500"}`}>
-            🕐 {f.openHours}
+            🕐 {lang === "zh" ? f.openHours : f.openHoursEn || f.openHours}
+          </p>
+        )}
+        {f.busyHours && (
+          <p className={`text-xs mb-2 ${dark ? "text-gray-400" : "text-gray-500"}`}>
+            ⏰ {lang === "zh" ? "繁忙時段" : "Busy"}: {lang === "zh" ? f.busyHours : f.busyHoursEn || f.busyHours}
           </p>
         )}
         {f.remarks && (
-          <p className={`text-xs mb-2 ${dark ? "text-gray-400" : "text-gray-500"}`}>{f.remarks}</p>
+          <p className={`text-xs mb-2 ${dark ? "text-gray-400" : "text-gray-500"}`}>
+            {lang === "zh" ? f.remarks : f.remarksEn || f.remarks}
+          </p>
         )}
         {f.chargerTypes && (
           <p className={`text-xs mb-2 ${dark ? "text-gray-400" : "text-gray-500"}`}>

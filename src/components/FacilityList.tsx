@@ -6,7 +6,7 @@ import {
   FACILITY_META,
   getDistanceMeters,
   formatDistance,
-  isOpenNow,
+  isFacilityOpen,
   nextCollection,
   formatCountdown,
 } from "@/data/facilities";
@@ -64,7 +64,7 @@ export default function FacilityList({
         const meta = FACILITY_META[f.type as FacilityType];
         const isSelected = selectedId === f.id;
         const isFav = favorites.includes(f.id);
-        const open = f.type === "postbox" ? null : isOpenNow(f.openSchedule);
+        const open = f.type === "postbox" ? null : isFacilityOpen(f);
         const collection = f.type === "postbox" ? nextCollection(f) : null;
         return (
           <li

@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "香港公共設施地圖 | HK Public Facilities Map",
   description:
-    "一站式查看香港公廁、飲水機、EV充電器、Wi-Fi及診所。真實 FEHD / EPD 數據。",
+    "一站式查看香港公廁、飲水機、郵筒、智郵站、智郵寄、郵政局、EV充電器、Wi-Fi及診所。真實 FEHD / EPD / 香港郵政數據。",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

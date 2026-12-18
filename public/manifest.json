@@ -1,7 +1,7 @@
 {
   "name": "香港公共設施地圖",
   "short_name": "HK設施",
-  "description": "公廁、飲水機、EV充電器一站式地圖",
+  "description": "公廁、飲水機、郵筒、智郵站、智郵寄、郵政局、EV充電器一站式地圖",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

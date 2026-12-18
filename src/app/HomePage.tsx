@@ -11,7 +11,7 @@ import {
   DISTRICTS,
   RADIUS_OPTIONS,
   getDistanceMeters,
-  isOpenNow,
+  isFacilityOpen,
 } from "@/data/facilities";
 import FacilityList from "@/components/FacilityList";
 import DetailPanel from "@/components/DetailPanel";
@@ -48,13 +48,27 @@ const Map = dynamic(() => import("@/components/Map"), {
   ),
 });
 
-const ALL_TYPES: FacilityType[] = ["toilet", "water", "ev", "wifi", "clinic", "shelter", "postbox"];
+const ALL_TYPES: FacilityType[] = [
+  "toilet",
+  "water",
+  "ev",
+  "wifi",
+  "clinic",
+  "shelter",
+  "postbox",
+  "ipostal",
+  "kiosk",
+  "postoffice",
+];
 
 export default function HomePage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const urlSynced = useRef(false);
+  // Gate URL writing until the initial URL state has been applied, otherwise the
+  // first write (with default state) wipes a shared ?types=…&id=… link on load.
+  const [urlHydrated, setUrlHydrated] = useState(false);
 
   const [lang, setLang] = useState<"zh" | "en">("zh");
   const [dark, setDark] = useState(false);
@@ -79,6 +93,9 @@ export default function HomePage() {
   const [toiletCount, setToiletCount] = useState(0);
   const [waterCount, setWaterCount] = useState(0);
   const [postboxCount, setPostboxCount] = useState(0);
+  const [ipostalCount, setIpostalCount] = useState(0);
+  const [kioskCount, setKioskCount] = useState(0);
+  const [postofficeCount, setPostofficeCount] = useState(0);
   const [postboxUpdated, setPostboxUpdated] = useState<string | null>(null);
   const [detective, setDetective] = useState<DetectiveState | null>(null);
   const [weatherTip, setWeatherTip] = useState<string | null>(null);
@@ -105,8 +122,10 @@ export default function HomePage() {
         setToiletCount(data.counts?.toilet || 0);
         setWaterCount(data.counts?.water || 0);
         setPostboxCount(data.counts?.postbox || 0);
-        setPostboxUpdated(data.postboxLastUpdateDate || null);
-        setDataStatus(live.length ? "live" : "sample");
+        setIpostalCount(data.counts?.ipostal || 0);
+        setKioskCount(data.counts?.kiosk || 0);
+        setPostofficeCount(data.counts?.postoffice || 0);
+        setPostboxUpdated(data.postboxLastUpdateDate || null);        setDataStatus(live.length ? "live" : "sample");
       } catch {
         if (!cancelled) {
           setFacilities(SAMPLE_FACILITIES);
@@ -163,11 +182,12 @@ export default function HomePage() {
       setDark(window.matchMedia("(prefers-color-scheme: dark)").matches);
     }
     urlSynced.current = true;
+    setUrlHydrated(true);
   }, [searchParams]);
 
   // Write URL when state changes
   useEffect(() => {
-    if (!urlSynced.current) return;
+    if (!urlSynced.current || !urlHydrated) return;
     const q = buildUrlQuery({
       types: Array.from(activeTypes),
       radius,
@@ -187,6 +207,7 @@ export default function HomePage() {
       router.replace(next, { scroll: false });
     }
   }, [
+    urlHydrated,
     activeTypes,
     radius,
     onlyAccessible,
@@ -205,7 +226,7 @@ export default function HomePage() {
   const filtered = useMemo(() => {
     let list = facilities.filter((f) => activeTypes.has(f.type));
     if (onlyAccessible) list = list.filter((f) => f.accessible);
-    if (onlyOpen) list = list.filter((f) => isOpenNow(f.openSchedule) === true);
+    if (onlyOpen) list = list.filter((f) => isFacilityOpen(f) === true);
     if (onlyFav) list = list.filter((f) => favorites.includes(f.id));
     if (search.trim()) {
       const q = search.trim().toLowerCase();
@@ -301,7 +322,7 @@ export default function HomePage() {
             <h1 className="font-bold text-sm sm:text-base truncate">
               {lang === "zh" ? "香港公共設施地圖" : "HK Public Facilities"}
             </h1>
-            <p className={`text-[10px] sm:text-xs truncate flex items-center gap-1 ${muted}`}>
+            <div className={`text-[10px] sm:text-xs min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${muted}`}>
               {dataStatus === "loading" && (
                 <>
                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -310,17 +331,24 @@ export default function HomePage() {
               )}
               {dataStatus === "live" && (
                 <>
-                  <Database className="h-3 w-3 text-green-500" />
-                  {lang === "zh"
-                    ? `公廁 ${toiletCount} · 飲水機 ${waterCount} · 郵筒 ${postboxCount}`
-                    : `Toilets ${toiletCount} · Water ${waterCount} · Post boxes ${postboxCount}`}
+                  <Database className="h-3 w-3 text-green-500 shrink-0" />
+                  <span className="sm:hidden">
+                    {lang === "zh"
+                      ? `${toiletCount + waterCount + postboxCount + ipostalCount + kioskCount + postofficeCount} 個設施`
+                      : `${toiletCount + waterCount + postboxCount + ipostalCount + kioskCount + postofficeCount} facilities`}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {lang === "zh"
+                      ? `公廁 ${toiletCount} · 飲水機 ${waterCount} · 郵筒 ${postboxCount} · 智郵站 ${ipostalCount} · 智郵寄 ${kioskCount} · 郵政局 ${postofficeCount}`
+                      : `Toilets ${toiletCount} · Water ${waterCount} · Post boxes ${postboxCount} · iPostal stn ${ipostalCount} · Kiosks ${kioskCount} · Post offices ${postofficeCount}`}
+                  </span>
                 </>
               )}
               {dataStatus === "sample" && (
                 <>{lang === "zh" ? "示範數據（離線）" : "Sample data (offline)"}</>
               )}
               <span className="opacity-50">· v{APP_VERSION}</span>
-            </p>
+            </div>
           </div>
         </div>
 

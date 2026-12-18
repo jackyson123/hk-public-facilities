@@ -1,6 +1,16 @@
 // Expanded facility data + helpers for HK Public Facilities Map
 
-export type FacilityType = "toilet" | "water" | "ev" | "wifi" | "clinic" | "shelter" | "postbox";
+export type FacilityType =
+  | "toilet"
+  | "water"
+  | "ev"
+  | "wifi"
+  | "clinic"
+  | "shelter"
+  | "postbox"
+  | "ipostal"
+  | "kiosk"
+  | "postoffice";
 
 export interface Facility {
   id: string;
@@ -14,9 +24,20 @@ export interface Facility {
   districtZh: string;
   districtEn: string;
   openHours?: string;
+  openHoursEn?: string;
   /** 24h or time ranges like "09:00-17:00" or "09:00-13:00,14:00-17:00" */
   openSchedule?: string;
+  /** Per-weekday schedule, key 1 = Monday … 7 = Sunday.
+   * A missing key means closed that day. Used by postal facilities whose
+   * opening hours differ between weekdays, Saturday and Sunday. */
+  openScheduleByDay?: Record<number, string>;
+  /** Post office only: busiest counter periods, same shape as openScheduleByDay. */
+  busyHours?: string;
+  busyHoursEn?: string;
   remarks?: string;
+  remarksEn?: string;
+  /** Open-data reference code (iPostal Station / iPostal Kiosk / Post Office) */
+  code?: string;
   accessible?: boolean;
   phone?: string;
   /** For EV: charger types */
@@ -40,6 +61,9 @@ export const FACILITY_META: Record<
   clinic: { labelZh: "診所", labelEn: "Clinic", color: "#ef4444", emoji: "🏥" },
   shelter: { labelZh: "避雨亭", labelEn: "Shelter", color: "#f59e0b", emoji: "🏕️" },
   postbox: { labelZh: "郵筒", labelEn: "Post Box", color: "#16a34a", emoji: "📮" },
+  ipostal: { labelZh: "智郵站", labelEn: "iPostal Station", color: "#0d9488", emoji: "📦" },
+  kiosk: { labelZh: "智郵寄", labelEn: "iPostal Kiosk", color: "#db2777", emoji: "📤" },
+  postoffice: { labelZh: "郵政局", labelEn: "Post Office", color: "#7c3aed", emoji: "🏤" },
 };
 
 export const DISTRICTS = [
@@ -274,6 +298,35 @@ export function getDistanceMeters(lat1: number, lng1: number, lat2: number, lng2
     Math.sin(dLat / 2) ** 2 +
     Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/** Open-now check for a facility. Prefers the per-weekday schedule (postal
+ * facilities) and falls back to the single openSchedule string. */
+export function isFacilityOpen(
+  f: Pick<Facility, "openSchedule" | "openScheduleByDay">,
+  now: Date = new Date()
+): boolean | null {
+  const byDay = f.openScheduleByDay;
+  const keys = byDay ? Object.keys(byDay) : [];
+  if (byDay && keys.length) {
+    // Hong Kong wall-clock parts
+    const hk = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Hong_Kong" }));
+    const day = hk.getDay();
+    const key = day === 0 ? 7 : day;
+    const schedule = byDay[key];
+    if (!schedule) return false;
+    const mins = hk.getHours() * 60 + hk.getMinutes();
+    for (const range of schedule.split(",")) {
+      const m = range.trim().match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
+      if (!m) continue;
+      const start = parseInt(m[1]) * 60 + parseInt(m[2]);
+      let end = parseInt(m[3]) * 60 + parseInt(m[4]);
+      if (end <= start) end = start + 1; // "00:00-24:00" all-day range
+      if (mins >= start && mins < end) return true;
+    }
+    return false;
+  }
+  return isOpenNow(f.openSchedule);
 }
 
 /** Simple open-now check (demo). Supports "24h" or "HH:MM-HH:MM" ranges. */

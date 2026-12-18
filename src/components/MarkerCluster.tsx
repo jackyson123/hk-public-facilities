@@ -10,7 +10,7 @@ import {
   Facility,
   FacilityType,
   FACILITY_META,
-  isOpenNow,
+  isFacilityOpen,
 } from "@/data/facilities";
 
 function createColoredIcon(color: string, emoji: string) {
@@ -61,7 +61,7 @@ export default function MarkerCluster({
     });
 
     facilities.forEach((f) => {
-      const open = isOpenNow(f.openSchedule);
+      const open = isFacilityOpen(f);
       const marker = L.marker([f.lat, f.lng], {
         icon: icons[f.type] || icons.toilet,
         opacity: selectedId && selectedId !== f.id ? 0.5 : 1,
@@ -81,7 +81,7 @@ export default function MarkerCluster({
           <div style="font-weight:600;font-size:14px;margin-bottom:4px">${name}</div>
           <div style="color:#666;font-size:12px;margin-bottom:4px">${addr}</div>
           ${openHtml}
-          ${f.openHours ? `<div style="color:#888;font-size:11px">🕐 ${f.openHours}</div>` : ""}
+          ${f.openHours ? `<div style="color:#888;font-size:11px">🕐 ${lang === "zh" ? f.openHours : f.openHoursEn || f.openHours}</div>` : ""}
           ${f.accessible ? `<div style="color:#2563eb;font-size:11px;margin-top:2px">♿ ${lang === "zh" ? "暢通易達" : "Accessible"}</div>` : ""}
         </div>
       `);

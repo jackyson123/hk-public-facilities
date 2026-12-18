@@ -1,6 +1,19 @@
 # 香港公共設施地圖 | HK Public Facilities Map
 
-一站式查看香港公廁、飲水機、郵筒、EV、Wi-Fi、診所及行山涼亭。
+一站式查看香港公廁、飲水機、郵筒、智郵站、智郵寄、郵政局、EV、Wi-Fi、診所及行山涼亭。
+
+## v1.4 新功能：香港郵政三類設施 📦
+
+- **智郵站（iPostal Station）**：香港郵政開放數據 `ipostal-station.json`，全港 **168 個** 自助取件站（2026-12-14 更新）
+- **智郵寄（iPostal Kiosk）**：`ipostal-kiosk.json`，全港 **27 部** 自助郵務寄件機（2026-12-14 更新）
+- **郵政局（Post Office）**：`post-office.json`，全港 **119 間** 郵政局（2026-12-14 更新）
+- 全部經 `/api/facilities` 提供，伺服器快取 1 日，單一上游失敗只會令該類設施變空，不會拖冧其他設施
+- **逐日開放時間**：智郵站／智郵寄按平日、星期六、星期日分別顯示（大部分 24 小時開放）；郵政局顯示星期一至五、星期六、星期日（休息）同逐日分段時間
+- **「現正開放」判斷升級**：新增逐星期幾（1=一 … 7=日）時間表，香港時區計算，郵政局星期日自動判為休息；另顯示郵政局**繁忙時段**
+- 三類設施同樣支援篩選掣、地圖標記聚合、搜尋、18 區跳轉、詳情卡（地址、開放時間、編號、鄰近郵政局、步行路線、Google Maps）、收藏、半徑、`?types=` 分享（`?types=ipostal`、`?types=kiosk`、`?types=postoffice`）及中英雙語
+
+### 修復
+- 分享／書籤連結（`?types=…&id=…`）載入後唔再被預設狀態覆寫成空白 URL
 
 ## v1.3.1 修復
 
@@ -20,7 +33,10 @@
 |------|------|-----|
 | 公廁 | 食環署 FEHD XML | `/api/facilities` |
 | 飲水機 | 環保署 EPD CSV | `/api/facilities` |
-| 郵筒 | 香港郵政開放數據 | `/api/facilities` |
+| 郵筒 | 香港郵政開放數據 `street-box.json` | `/api/facilities` |
+| 智郵站 | 香港郵政 `ipostal-station.json` | `/api/facilities` |
+| 智郵寄 | 香港郵政 `ipostal-kiosk.json` | `/api/facilities` |
+| 郵政局 | 香港郵政 `post-office.json` | `/api/facilities` |
 | 其他 | 示範數據（可擴） | — |
 
 ### 天氣提示（天文台 HKO）
@@ -42,7 +58,7 @@
 
 ## 版本
 
-目前 **v1.3.1**。完整更新紀錄見 [CHANGELOG.md](./CHANGELOG.md)。
+目前 **v1.4.0**。完整更新紀錄見 [CHANGELOG.md](./CHANGELOG.md)。
 
 ## 快速開始
 
@@ -61,6 +77,9 @@ Push → Vercel Import。無需額外環境變數。
 - EPD water dispensers CSV  
 - HKO Open Data API (`rhrread`, `warnsum`, `flw`)  
 - Hongkong Post street posting box open data (`street-box.json`)  
+- Hongkong Post iPostal Station open data (`ipostal-station.json`)  
+- Hongkong Post iPostal Kiosk open data (`ipostal-kiosk.json`)  
+- Hongkong Post post office open data (`post-office.json`)  
 - Map tiles: OSM / CARTO / Esri World Imagery  
 
 請遵守各部門開放數據條款並註明來源。

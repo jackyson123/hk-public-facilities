@@ -14,8 +14,14 @@ type Fac = {
   districtZh: string;
   districtEn: string;
   openHours?: string;
+  openHoursEn?: string;
   openSchedule?: string;
+  openScheduleByDay?: Record<number, string>;
+  busyHours?: string;
+  busyHoursEn?: string;
   remarks?: string;
+  remarksEn?: string;
+  code?: string;
   accessible?: boolean;
   source?: string;
   chargerTypes?: string[];
@@ -253,13 +259,199 @@ async function fetchHkPostBoxes(): Promise<{ boxes: Fac[]; lastUpdateDate: strin
   return { boxes, lastUpdateDate: json?.lastUpdateDate || null };
 }
 
+// ---------- Hongkong Post: iPostal Station / iPostal Kiosk / Post Office ----------
+
+const HKPOST_HEADERS = {
+  // hongkongpost.hk returns 403 to requests without a browser-like User-Agent.
+  "User-Agent": "Mozilla/5.0 (compatible; HK-Public-Facilities/1.4)",
+};
+
+const ZH_DAY = ["", "一", "二", "三", "四", "五", "六", "日"];
+const EN_DAY = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function isHhmm(v?: string): boolean {
+  return !!v && /^\d{2}:\d{2}$/.test(v);
+}
+
+/** "00:00"-"00:00" means all day; a "00:00" end time means midnight. */
+function toRange(from?: string, to?: string): string | null {
+  if (!isHhmm(from) || !isHhmm(to)) return null;
+  if (from === "00:00" && to === "00:00") return "00:00-24:00";
+  return `${from}-${to === "00:00" ? "24:00" : to}`;
+}
+
+function fmtRanges(value: string): string {
+  return value
+    .split(",")
+    .map((r) => r.trim().replace("-", "–"))
+    .join("、");
+}
+
+function fmtRangesEn(value: string): string {
+  return value
+    .split(",")
+    .map((r) => r.trim().replace("-", "–"))
+    .join(", ");
+}
+
+/** Turn a per-weekday map into a compact human label, grouping consecutive days. */
+function summarizeByDay(byDay: Record<number, string>, lang: "zh" | "en"): string {
+  const days = [1, 2, 3, 4, 5, 6, 7];
+  const val = (d: number) => byDay[d] || "";
+  if (days.every((d) => val(d) === "00:00-24:00")) {
+    return lang === "zh" ? "24 小時開放" : "Open 24 hours";
+  }
+  if (days.every((d) => val(d) === val(1))) {
+    if (!val(1)) return lang === "zh" ? "休息" : "Closed";
+    const r = lang === "zh" ? fmtRanges(val(1)) : fmtRangesEn(val(1));
+    return lang === "zh" ? `每日 ${r}` : `Daily ${r}`;
+  }
+  const groups: { days: number[]; v: string }[] = [];
+  for (const d of days) {
+    const v = val(d);
+    const last = groups[groups.length - 1];
+    if (last && last.v === v) last.days.push(d);
+    else groups.push({ days: [d], v });
+  }
+  return groups
+    .map((g) => {
+      const first = g.days[0];
+      const last = g.days[g.days.length - 1];
+      let label: string;
+      if (lang === "zh") {
+        if (g.days.length === 1) label = `星期${ZH_DAY[first]}`;
+        else if (g.days.length === 2) label = `星期${ZH_DAY[first]}、${ZH_DAY[last]}`;
+        else label = `星期${ZH_DAY[first]}至${ZH_DAY[last]}`;
+        return `${label} ${g.v ? fmtRanges(g.v) : "休息"}`;
+      }
+      if (g.days.length === 1) label = EN_DAY[first];
+      else if (g.days.length === 2) label = `${EN_DAY[first]} & ${EN_DAY[last]}`;
+      else label = `${EN_DAY[first]}–${EN_DAY[last]}`;
+      return `${label} ${g.v ? fmtRangesEn(g.v) : "Closed"}`;
+    })
+    .join(" · ");
+}
+
+async function fetchHkpostJson(file: string): Promise<{ rows: Record<string, string>[]; updated: string | null }> {
+  const res = await fetch(`https://www.hongkongpost.hk/opendata/${file}`, {
+    next: { revalidate: 86400 },
+    headers: HKPOST_HEADERS,
+  });
+  if (!res.ok) return { rows: [], updated: null };
+  const json = await res.json();
+  const rows: Record<string, string>[] = Array.isArray(json?.data) ? json.data : [];
+  return { rows, updated: json?.lastUpdateDate || null };
+}
+
+/** Shared mapping for iPostal Station and iPostal Kiosk rows. */
+function mapIPostal(
+  rows: Record<string, string>[],
+  kind: "ipostal" | "kiosk"
+): Fac[] {
+  const out: Fac[] = [];
+  rows.forEach((r, i) => {
+    const c = parseCoord(`${r.latitude},${r.longitude}`);
+    if (!c) return;
+    const code = kind === "ipostal" ? r.ipostalCode : r.apkCode;
+    const byDay: Record<number, string> = {};
+    const monToFri = toRange(r.normalOpenHourFm, r.normalOpenHourTo);
+    const sat = toRange(r.saturdayOpenHourFm, r.saturdayOpenHourTo);
+    const sun = toRange(r.sundayOpenHourFm, r.sundayOpenHourTo);
+    for (const d of [1, 2, 3, 4, 5]) if (monToFri) byDay[d] = monToFri;
+    if (sat) byDay[6] = sat;
+    if (sun) byDay[7] = sun;
+    const labelZh = kind === "ipostal" ? "智郵站" : "智郵寄";
+    const labelEn = kind === "ipostal" ? "iPostal Station" : "iPostal Kiosk";
+    const nearZh = r.nearByOfficeTC ? ` · 鄰近${r.nearByOfficeTC}` : "";
+    const nearEn = r.nearByOfficeEN ? ` · near ${r.nearByOfficeEN}` : "";
+    out.push({
+      id: `hkpost-${kind}-${code || i}-${c.lat.toFixed(5)}-${c.lng.toFixed(5)}`,
+      type: kind,
+      nameZh: r.nameTC || `${labelZh} ${code || ""}`.trim(),
+      nameEn: r.nameEN || `${labelEn} ${code || ""}`.trim(),
+      addressZh: r.addressTC || "",
+      addressEn: r.addressEN || "",
+      lat: c.lat,
+      lng: c.lng,
+      districtZh: r.districtTC || "香港",
+      districtEn: r.districtEN || "Hong Kong",
+      openHours: summarizeByDay(byDay, "zh"),
+      openHoursEn: summarizeByDay(byDay, "en"),
+      openSchedule: monToFri || (sat ?? sun ?? undefined),
+      openScheduleByDay: Object.keys(byDay).length ? byDay : undefined,
+      remarks: `${labelZh}編號 ${code || "—"}${nearZh} · 公眾假期開放時間以香港郵政公布為準`,
+      remarksEn: `${labelEn} code ${code || "—"}${nearEn} · Public holiday hours per Hongkong Post`,
+      code: code || undefined,
+      source: "Hongkong Post",
+      regionZh: r.regionTC,
+    });
+  });
+  return out;
+}
+
+function mapPostOffices(rows: Record<string, string>[]): Fac[] {
+  const out: Fac[] = [];
+  rows.forEach((r, i) => {
+    const c = parseCoord(`${r.latitude},${r.longitude}`);
+    if (!c) return;
+    const openHour = (r as unknown as { openHour?: { dayOfWeekCode: string; timeFm: string; timeTo: string }[] }).openHour || [];
+    const busyHour = (r as unknown as { busyHour?: { dayOfWeekCode: string; timeFm: string; timeTo: string }[] }).busyHour || [];
+    const group = (items: { dayOfWeekCode: string; timeFm: string; timeTo: string }[]) => {
+      const map: Record<number, string[]> = {};
+      for (const it of items) {
+        const day = parseInt(it.dayOfWeekCode, 10);
+        const range = toRange(it.timeFm, it.timeTo);
+        if (!day || !range) continue;
+        (map[day] ||= []).push(range);
+      }
+      const byDay: Record<number, string> = {};
+      for (const [d, ranges] of Object.entries(map)) byDay[Number(d)] = ranges.join(",");
+      return byDay;
+    };
+    const openByDay = group(openHour);
+    const busyByDay = group(busyHour);
+    const hasBusy = Object.keys(busyByDay).length > 0;
+    out.push({
+      id: `hkpost-office-${r.officeCode || i}-${c.lat.toFixed(5)}-${c.lng.toFixed(5)}`,
+      type: "postoffice",
+      nameZh: r.nameTC || "郵政局",
+      nameEn: r.nameEN || "Post Office",
+      addressZh: r.addressTC || "",
+      addressEn: r.addressEN || "",
+      lat: c.lat,
+      lng: c.lng,
+      districtZh: r.districtTC || "香港",
+      districtEn: r.districtEN || "Hong Kong",
+      openHours: summarizeByDay(openByDay, "zh"),
+      openHoursEn: summarizeByDay(openByDay, "en"),
+      openSchedule: openByDay[1] || openByDay[2] || undefined,
+      openScheduleByDay: Object.keys(openByDay).length ? openByDay : undefined,
+      busyHours: hasBusy ? summarizeByDay(busyByDay, "zh") : undefined,
+      busyHoursEn: hasBusy ? summarizeByDay(busyByDay, "en") : undefined,
+      remarks: `郵政局編號 ${r.officeCode || "—"} · 公眾假期開放時間以香港郵政公布為準`,
+      remarksEn: `Post Office code ${r.officeCode || "—"} · Public holiday hours per Hongkong Post`,
+      code: r.officeCode || undefined,
+      source: "Hongkong Post",
+      regionZh: r.regionTC,
+    });
+  });
+  return out;
+}
+
 export async function GET() {
   try {
-    const [toilets, water, post] = await Promise.all([
+    const [toilets, water, post, ipostalRaw, kioskRaw, officeRaw] = await Promise.all([
       fetchFehdToilets().catch(() => [] as Fac[]),
       fetchEpdWater().catch(() => [] as Fac[]),
       fetchHkPostBoxes().catch(() => ({ boxes: [] as Fac[], lastUpdateDate: null })),
+      fetchHkpostJson("ipostal-station.json").catch(() => ({ rows: [], updated: null })),
+      fetchHkpostJson("ipostal-kiosk.json").catch(() => ({ rows: [], updated: null })),
+      fetchHkpostJson("post-office.json").catch(() => ({ rows: [], updated: null })),
     ]);
+
+    const ipostal = mapIPostal(ipostalRaw.rows, "ipostal");
+    const kiosk = mapIPostal(kioskRaw.rows, "kiosk");
+    const postoffices = mapPostOffices(officeRaw.rows);
 
     return NextResponse.json({
       updatedAt: new Date().toISOString(),
@@ -267,13 +459,24 @@ export async function GET() {
         toilet: toilets.length,
         water: water.length,
         postbox: post.boxes.length,
+        ipostal: ipostal.length,
+        kiosk: kiosk.length,
+        postoffice: postoffices.length,
       },
-      facilities: [...toilets, ...water, ...post.boxes],
+      facilities: [...toilets, ...water, ...post.boxes, ...ipostal, ...kiosk, ...postoffices],
       postboxLastUpdateDate: post.lastUpdateDate,
+      postalLastUpdateDate: {
+        ipostal: ipostalRaw.updated,
+        kiosk: kioskRaw.updated,
+        postoffice: officeRaw.updated,
+      },
       sources: {
         toilet: toilets.length ? "FEHD" : null,
         water: water.length ? "EPD" : null,
         postbox: post.boxes.length ? "Hongkong Post" : null,
+        ipostal: ipostal.length ? "Hongkong Post" : null,
+        kiosk: kiosk.length ? "Hongkong Post" : null,
+        postoffice: postoffices.length ? "Hongkong Post" : null,
       },
     });
   } catch (e) {
